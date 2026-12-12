@@ -2,27 +2,6 @@
 
 A fault-tolerant distributed banking transfer application built with **CockroachDB v23.1.28** (3-node Raft cluster), **HAProxy 3.4**, **FastAPI**, and **psycopg3**, aligned with the Distributed Database Systems final project specification and `LinlyBoi/dist-db-template`.
 
-## Team Members
-
-| Student Name | Student ID |
-| --- | --- |
-| لؤى محمد عبدالسلام عبده فرج | `23011429` |
-| احمد سامى ذكى حسن | `22010020` |
-| احمد محمد رمضان عبدالرحيم حسن | `20191478464` |
-| عبدالرحمن حماده خيري السباعي | `23011314` |
-
-## Architecture
-
-```mermaid
-flowchart LR
-    Client["Client / Load & Chaos Tests (asyncio + httpx)"] --> API["FastAPI REST API (app/api.py)"]
-    API --> Pool["psycopg3 ConnectionPool + Retries (app/db.py)"]
-    Pool --> HAProxy["HAProxy 3.4 (SQL :26257 | Stats :8404)"]
-    HAProxy --> R1["roach1 (v23.1.28, UI :8080)"]
-    HAProxy --> R2["roach2 (v23.1.28, UI :8081)"]
-    HAProxy --> R3["roach3 (v23.1.28, UI :8082)"]
-```
-
 ## Key Features
 
 - **3-Node CockroachDB v23.1 Cluster + HAProxy 3.4**: Survives 1 node failure while preserving 2/3 Raft quorum.
