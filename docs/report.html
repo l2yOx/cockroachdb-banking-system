@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Distributed Database Systems — Final Project Report</title>
+  <style>
+    @page { size: A4; margin: 15mm; }
+    body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #0f172a; line-height: 1.5; max-width: 880px; margin: 0 auto; padding: 20px; font-size: 13.5px; }
+    h1 { color: #1e3a8a; border-bottom: 3px solid #1e40af; padding-bottom: 8px; margin-bottom: 6px; font-size: 22px; }
+    h2 { color: #0f766e; margin-top: 22px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; font-size: 17px; page-break-after: avoid; }
+    h3 { color: #334155; margin-top: 14px; font-size: 14.5px; page-break-after: avoid; }
+    .meta { color: #475569; font-size: 12.5px; margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 14px 0; font-size: 12.5px; page-break-inside: avoid; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
+    code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+    pre { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; font-size: 11px; overflow-x: auto; line-height: 1.4; page-break-inside: avoid; }
+    .diagram-box { margin: 12px 0; text-align: center; page-break-inside: avoid; }
+    .diagram-box svg { max-width: 100%; height: auto; }
+    .callout { padding: 10px 14px; border-radius: 6px; margin: 10px 0; font-size: 12.5px; }
+    .callout.pending { background: #fffbeb; border-left: 4px solid #d97706; color: #78350f; }
+    ul, ol { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+  <h1>Distributed Database Systems — Final Project Report</h1>
+  <div class="meta">
+    <strong>Topic:</strong> Simple Banking Transfer System on CockroachDB v23.1 &nbsp;|&nbsp;
+    <strong>Course:</strong> Distributed Database Systems (Fall 2026) — Alexandria University<br/>
+    <strong>Instructors:</strong> Prof. Dr. Hatem &nbsp;|&nbsp; <strong>TAs:</strong> Eng. Zeina Sherif, Eng. Aly Sewelam
+  </div>
+
+  <h2>Team Members</h2>
+  <table>
+    <tr><th>Student Name</th><th>Student ID</th></tr>
+    <tr><td dir="rtl" style="text-align:right;font-weight:600;">لؤى محمد عبدالسلام عبده فرج</td><td><code>23011429</code></td></tr><tr><td dir="rtl" style="text-align:right;font-weight:600;">احمد سامى ذكى حسن</td><td><code>22010020</code></td></tr><tr><td dir="rtl" style="text-align:right;font-weight:600;">احمد محمد رمضان عبدالرحيم حسن</td><td><code>20191478464</code></td></tr><tr><td dir="rtl" style="text-align:right;font-weight:600;">عبدالرحمن حماده خيري السباعي</td><td><code>23011314</code></td></tr>
+  </table>
+
+  <h2>1. Executive Summary</h2>
+  <p>This project implements a fault-tolerant, strongly consistent <strong>Simple Banking Transfer System</strong> backed by a <strong>3-node CockroachDB v23.1.28</strong> cluster (<code>roach1</code>, <code>roach2</code>, <code>roach3</code>), fronted by <strong>HAProxy 3.4</strong> for SQL load balancing and health-checked failover, and exposed via a <strong>FastAPI + psycopg3</strong> REST API (<code>app/api.py</code>, <code>app/db.py</code>).</p>
+  <p>The system guarantees <strong>Serializable</strong> isolation, <strong>100% balance conservation</strong> under concurrent hot-account contention, <strong>idempotent</strong> write handling, and <strong>zero-downtime continuity</strong> during single-node failure.</p>
+
+  <h2>2. Architecture &amp; Distributed Consensus</h2>
+  <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 270" width="880" height="270" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="880" height="270" fill="#f8fafc" rx="10" stroke="#e2e8f0"/>
+  <rect x="24" y="95" width="165" height="72" rx="8" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+  <text x="106" y="126" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">REST Clients</text>
+  <text x="106" y="146" text-anchor="middle" font-size="11" fill="#475569">Load &amp; Chaos Suites</text>
+
+  <line x1="189" y1="131" x2="235" y2="131" stroke="#475569" stroke-width="2"/>
+  <polygon points="235,131 226,126 226,136" fill="#475569"/>
+
+  <rect x="235" y="88" width="175" height="86" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8"/>
+  <text x="322" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">FastAPI + psycopg3</text>
+  <text x="322" y="138" text-anchor="middle" font-size="11" fill="#1e40af">ConnectionPool + Retries</text>
+  <text x="322" y="155" text-anchor="middle" font-size="11" fill="#475569">(app/api.py, app/db.py)</text>
+
+  <line x1="410" y1="131" x2="456" y2="131" stroke="#1d4ed8" stroke-width="2"/>
+  <polygon points="456,131 447,126 447,136" fill="#1d4ed8"/>
+
+  <rect x="456" y="88" width="160" height="86" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+  <text x="536" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">HAProxy 3.4</text>
+  <text x="536" y="138" text-anchor="middle" font-size="11" fill="#78350f">SQL :26257 | Stats :8404</text>
+  <text x="536" y="155" text-anchor="middle" font-size="11" fill="#78350f">roundrobin + /health</text>
+
+  <line x1="616" y1="108" x2="682" y2="52" stroke="#0f766e" stroke-width="2"/>
+  <line x1="616" y1="131" x2="682" y2="131" stroke="#0f766e" stroke-width="2"/>
+  <line x1="616" y1="154" x2="682" y2="210" stroke="#0f766e" stroke-width="2"/>
+
+  <rect x="682" y="22" width="172" height="58" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8"/>
+  <text x="768" y="47" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">roach1 (:8080)</text>
+  <text x="768" y="65" text-anchor="middle" font-size="11" fill="#0f766e">CockroachDB v23.1.28</text>
+
+  <rect x="682" y="102" width="172" height="58" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8"/>
+  <text x="768" y="127" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">roach2 (:8081)</text>
+  <text x="768" y="145" text-anchor="middle" font-size="11" fill="#0f766e">CockroachDB v23.1.28</text>
+
+  <rect x="682" y="182" width="172" height="58" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8"/>
+  <text x="768" y="207" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">roach3 (:8082)</text>
+  <text x="768" y="225" text-anchor="middle" font-size="11" fill="#0f766e">CockroachDB v23.1.28</text>
+
+  <line x1="768" y1="80" x2="768" y2="102" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <line x1="768" y1="160" x2="768" y2="182" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="768" y="256" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Raft Replication Quorum = 2 / 3</text>
+</svg></div>
+  <ul>
+    <li><strong>Raft Consensus (Quorum = 2/3):</strong> CockroachDB splits table data into 64 MiB ranges replicated across all 3 nodes. Every write requires a Raft majority (2 of 3 nodes), surviving 1 node loss without losing committed transfers.</li>
+    <li><strong>Serializable Isolation:</strong> All transactions run at <code>SERIALIZABLE</code> isolation by default, preventing dirty reads, phantom reads, and write skew.</li>
+    <li><strong>HAProxy Health-Checked Routing:</strong> Distributes SQL connections via <code>roundrobin</code> and polls <code>/health?ready=1</code> on port <code>8080</code> every 2s.</li>
+  </ul>
+
+  <h2>3. Database Schema &amp; API Design</h2>
+  <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 440" width="920" height="440" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <rect width="920" height="440" fill="#f8fafc" rx="10"/>
+  <text x="460" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">
+    Entity-Relationship Diagram — Distributed Banking Transfer System (CockroachDB v23.1)
+  </text>
+
+  <!-- ACCOUNTS TABLE -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="65" width="330" height="235" rx="8" fill="#ffffff" stroke="#1e40af" stroke-width="2"/>
+    <rect x="40" y="65" width="330" height="40" rx="8" fill="#1e40af"/>
+    <rect x="40" y="95" width="330" height="10" fill="#1e40af"/>
+    <text x="205" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">accounts</text>
+  </g>
+
+  <text x="56" y="130" font-size="12" font-weight="700" fill="#b45309">PK</text>
+  <text x="90" y="130" font-size="13" font-weight="600" fill="#0f172a">id</text>
+  <text x="235" y="130" font-size="12" fill="#475569">UUID (gen_random_uuid)</text>
+
+  <line x1="50" y1="142" x2="360" y2="142" stroke="#e2e8f0"/>
+  <text x="56" y="162" font-size="12" font-weight="700" fill="#0369a1">UQ</text>
+  <text x="90" y="162" font-size="13" fill="#0f172a">idempotency_key</text>
+  <text x="235" y="162" font-size="12" fill="#475569">STRING (nullable)</text>
+
+  <line x1="50" y1="174" x2="360" y2="174" stroke="#e2e8f0"/>
+  <text x="90" y="194" font-size="13" fill="#0f172a">owner_name</text>
+  <text x="235" y="194" font-size="12" fill="#475569">STRING NOT NULL</text>
+
+  <line x1="50" y1="206" x2="360" y2="206" stroke="#e2e8f0"/>
+  <text x="56" y="226" font-size="11" font-weight="700" fill="#15803d">CHK</text>
+  <text x="90" y="226" font-size="13" fill="#0f172a">balance</text>
+  <text x="235" y="226" font-size="12" fill="#475569">DECIMAL(18,2) &gt;= 0</text>
+
+  <line x1="50" y1="238" x2="360" y2="238" stroke="#e2e8f0"/>
+  <text x="90" y="258" font-size="13" fill="#0f172a">created_at</text>
+  <text x="235" y="258" font-size="12" fill="#475569">TIMESTAMPTZ</text>
+
+  <text x="56" y="286" font-size="11" fill="#64748b">Distributed PK avoids write hotspots across Raft ranges</text>
+
+  <!-- TRANSFERS TABLE -->
+  <g filter="url(#shadow)">
+    <rect x="510" y="65" width="370" height="315" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+    <rect x="510" y="65" width="370" height="40" rx="8" fill="#0f766e"/>
+    <rect x="510" y="95" width="370" height="10" fill="#0f766e"/>
+    <text x="695" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">transfers</text>
+  </g>
+
+  <text x="526" y="130" font-size="12" font-weight="700" fill="#b45309">PK</text>
+  <text x="562" y="130" font-size="13" font-weight="600" fill="#0f172a">id</text>
+  <text x="720" y="130" font-size="12" fill="#475569">UUID (gen_random_uuid)</text>
+
+  <line x1="520" y1="142" x2="870" y2="142" stroke="#e2e8f0"/>
+  <text x="526" y="162" font-size="12" font-weight="700" fill="#0369a1">UQ</text>
+  <text x="562" y="162" font-size="13" font-weight="600" fill="#0f172a">idempotency_key</text>
+  <text x="720" y="162" font-size="12" fill="#475569">STRING NOT NULL</text>
+
+  <line x1="520" y1="174" x2="870" y2="174" stroke="#e2e8f0"/>
+  <text x="526" y="194" font-size="12" font-weight="700" fill="#7c3aed">FK</text>
+  <text x="562" y="194" font-size="13" fill="#0f172a">from_account_id</text>
+  <text x="720" y="194" font-size="12" fill="#475569">UUID (IDX)</text>
+
+  <line x1="520" y1="206" x2="870" y2="206" stroke="#e2e8f0"/>
+  <text x="526" y="226" font-size="12" font-weight="700" fill="#7c3aed">FK</text>
+  <text x="562" y="226" font-size="13" fill="#0f172a">to_account_id</text>
+  <text x="720" y="226" font-size="12" fill="#475569">UUID (IDX)</text>
+
+  <line x1="520" y1="238" x2="870" y2="238" stroke="#e2e8f0"/>
+  <text x="526" y="258" font-size="11" font-weight="700" fill="#15803d">CHK</text>
+  <text x="562" y="258" font-size="13" fill="#0f172a">amount</text>
+  <text x="720" y="258" font-size="12" fill="#475569">DECIMAL(18,2) &gt; 0</text>
+
+  <line x1="520" y1="270" x2="870" y2="270" stroke="#e2e8f0"/>
+  <text x="562" y="290" font-size="13" fill="#0f172a">status</text>
+  <text x="720" y="290" font-size="12" fill="#475569">STRING ('completed')</text>
+
+  <line x1="520" y1="302" x2="870" y2="302" stroke="#e2e8f0"/>
+  <text x="526" y="322" font-size="11" font-weight="700" fill="#0f766e">HSH</text>
+  <text x="562" y="322" font-size="13" fill="#0f172a">created_at</text>
+  <text x="720" y="322" font-size="12" fill="#475569">TIMESTAMPTZ (6 buckets)</text>
+
+  <line x1="520" y1="336" x2="870" y2="336" stroke="#e2e8f0"/>
+  <text x="526" y="356" font-size="11" fill="#64748b">CHECK (from_account_id &lt;&gt; to_account_id)</text>
+  <text x="526" y="372" font-size="11" fill="#64748b">Hash-sharded created_at index eliminates timestamp hotspot</text>
+
+  <!-- RELATIONSHIP CONNECTORS (1-to-Many) -->
+  <!-- from_account_id -->
+  <path d="M 370 126 L 440 126 L 440 190 L 510 190" fill="none" stroke="#1e40af" stroke-width="2"/>
+  <line x1="380" y1="118" x2="380" y2="134" stroke="#1e40af" stroke-width="2"/>
+  <line x1="510" y1="190" x2="496" y2="182" stroke="#1e40af" stroke-width="2"/>
+  <line x1="510" y1="190" x2="496" y2="198" stroke="#1e40af" stroke-width="2"/>
+  <rect x="394" y="148" width="92" height="20" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="440" y="162" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">sends (1:N)</text>
+
+  <!-- to_account_id -->
+  <path d="M 370 134 L 420 134 L 420 222 L 510 222" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="5,3"/>
+  <line x1="510" y1="222" x2="496" y2="214" stroke="#0f766e" stroke-width="2"/>
+  <line x1="510" y1="222" x2="496" y2="230" stroke="#0f766e" stroke-width="2"/>
+  <rect x="394" y="232" width="96" height="20" rx="4" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="442" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#0f766e">receives (1:N)</text>
+
+  <!-- Footer legend -->
+  <text x="40" y="418" font-size="11" fill="#475569">
+    Legend: PK = Primary Key | FK = Foreign Key | UQ = Unique Constraint | CHK = Check Constraint | HSH = Hash-Sharded Index (CockroachDB v23.1)
+  </text>
+</svg>
+</div>
+  <h3>3.1 Distributed Schema (<code>db/schema.sql</code>)</h3>
+  <pre>-- =============================================================================
+-- Distributed Banking Transfer System Schema (CockroachDB v23.1)
+-- Target database: defaultdb (compatible with template DATABASE_URL)
+-- =============================================================================
+-- Distributed Design Rationale:
+-- 1. Random UUID Primary Keys (`gen_random_uuid()`):
+--    Eliminates sequential write hotspots (common with SERIAL/IDENTITY keys)
+--    so concurrent inserts distribute evenly across Raft ranges and nodes.
+-- 2. Hash-Sharded Secondary Index (`USING HASH WITH (bucket_count = 6)`):
+--    `transfers.created_at` is monotonically increasing; hash-sharding spreads
+--    recent transfer index writes across 6 buckets (2 per node in a 3-node
+--    cluster) rather than hammering a single range leaseholder.
+-- 3. Indexed Foreign Keys (`from_account_id`, `to_account_id`):
+--    Prevents full-table scans across distributed ranges during joins or
+--    account-history queries.
+-- 4. Idempotency Keys (`idempotency_key STRING UNIQUE`):
+--    Ensures retries after serialization errors (40001), ambiguous commits
+--    (40003), or connection failover never duplicate accounts or double-debit.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    idempotency_key STRING UNIQUE,
+    owner_name STRING NOT NULL CHECK (length(trim(owner_name)) &gt; 0),
+    balance DECIMAL(18, 2) NOT NULL CHECK (balance &gt;= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS transfers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    idempotency_key STRING UNIQUE NOT NULL,
+    from_account_id UUID NOT NULL REFERENCES accounts(id),
+    to_account_id UUID NOT NULL REFERENCES accounts(id),
+    amount DECIMAL(18, 2) NOT NULL CHECK (amount &gt; 0),
+    status STRING NOT NULL DEFAULT &#x27;completed&#x27; CHECK (status IN (&#x27;completed&#x27;)),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (from_account_id &lt;&gt; to_account_id),
+    INDEX idx_transfers_from_account (from_account_id),
+    INDEX idx_transfers_to_account (to_account_id),
+    INDEX idx_transfers_created_at_hash (created_at DESC) USING HASH WITH (bucket_count = 6)
+);</pre>
+  <ul>
+    <li><strong>Random <code>UUID</code> Primary Keys (<code>gen_random_uuid()</code>):</strong> Avoid sequential write hotspots across Raft ranges.</li>
+    <li><strong>Hash-Sharded Timestamp Index (<code>bucket_count = 6</code>):</strong> Distributes <code>transfers(created_at DESC)</code> index writes across all 3 nodes.</li>
+    <li><strong>Indexed Foreign Keys &amp; Check Constraints:</strong> <code>idx_transfers_from_account</code> and <code>idx_transfers_to_account</code> avoid full-table scans, while <code>CHECK</code> constraints enforce balance and amount invariants.</li>
+  </ul>
+
+  <h3>3.2 REST API Endpoints (<code>app/api.py</code>)</h3>
+  <table>
+    <tr><th>Method &amp; Path</th><th>Purpose</th><th>Key Behavior</th></tr>
+    <tr><td><code>GET /health</code></td><td>Service &amp; DB readiness</td><td>Queries <code>crdb_internal.node_id()</code> and <code>version()</code> via HAProxy + retry metrics</td></tr>
+    <tr><td><code>POST /accounts</code></td><td>Create account</td><td>Supports <code>Idempotency-Key</code> / client UUID with <code>ON CONFLICT DO NOTHING</code></td></tr>
+    <tr><td><code>GET /accounts</code></td><td>List all accounts</td><td>Returns accounts sorted by <code>created_at</code> and exact <code>total_balance</code></td></tr>
+    <tr><td><code>GET /accounts/{account_id}</code></td><td>Fetch account</td><td>Returns current balance &amp; metadata</td></tr>
+    <tr><td><code>POST /transfers</code></td><td>Atomic transfer</td><td>Requires <code>Idempotency-Key</code>, deterministic <code>ORDER BY id FOR UPDATE</code> locks</td></tr>
+    <tr><td><code>GET /transfers</code></td><td>List recent transfers</td><td>Returns newest-first transfers (hash-sharded <code>created_at DESC</code>)</td></tr>
+    <tr><td><code>GET /cluster/stats</code></td><td>Cluster observability</td><td>Queries <code>crdb_internal.gossip_nodes</code>, ranges, statement stats &amp; retry metrics</td></tr>
+  </table>
+
+  <h2>4. Fault-Tolerant Transaction Handling</h2>
+  <ol>
+    <li><strong>Retry on <code>40001</code> &amp; <code>40003</code>:</strong> <code>run_transaction()</code> catches <code>SerializationFailure</code> (<code>40001</code>), <code>StatementCompletionUnknown</code> (<code>40003</code>), <code>OperationalError</code>, and <code>InterfaceError</code> with full-jitter exponential backoff.</li>
+    <li><strong>Idempotent Transfers:</strong> Insert-first <code>ON CONFLICT (idempotency_key) DO NOTHING</code> prevents double-debits and returns <code>409 Conflict</code> on parameter mismatch.</li>
+    <li><strong>Deterministic Lock Ordering:</strong> Locking accounts with <code>ORDER BY id FOR UPDATE</code> eliminates deadlocks under concurrent contention.</li>
+    <li><strong>Connection Pool Failover:</strong> <code>psycopg_pool.ConnectionPool</code> uses <code>max_lifetime=60</code> and <code>check=ConnectionPool.check_connection</code> over HAProxy.</li>
+  </ol>
+
+  <h2>5. Load Testing &amp; Multi-Node Utilization</h2>
+  
+    <h3>5.1 Load Test Summary</h3>
+    <table>
+      <tr><th>Test Phase</th><th>Succeeded / Requested</th><th>Throughput (req/s)</th><th>p50 Latency (ms)</th><th>p95 Latency (ms)</th><th>Notes</th></tr>
+      <tr><td><strong>Concurrent Account Insertions</strong></td><td>50 / 50</td><td>283.35</td><td>57.21</td><td>103.91</td><td>Parallel account creation</td></tr>
+      <tr><td><strong>Idempotency Burst (10x same key)</strong></td><td>Passed: <code>True</code></td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>1 created, 9 replayed</td></tr>
+      <tr><td><strong>Concurrent Transfers + Hot Contention</strong></td><td>240 / 240</td><td>85.85</td><td>120.55</td><td>696.55</td><td>Includes hot-account contention</td></tr>
+    </table>
+
+    <h3>5.2 Balance Conservation &amp; Retry Metrics</h3>
+    <table>
+      <tr><th>Metric</th><th>Observed Value</th></tr>
+      <tr><td><strong>Expected Total Balance</strong></td><td><code>115000.00</code></td></tr>
+      <tr><td><strong>Actual Total Balance</strong></td><td><code>115000.00</code></td></tr>
+      <tr><td><strong>Balance Conserved</strong></td><td><code>True</code></td></tr>
+      <tr><td><strong>Total Transactions Executed</strong></td><td><code>307</code></td></tr>
+      <tr><td><strong>Serialization Retries (<code>40001</code>)</strong></td><td><code>19</code></td></tr>
+      <tr><td><strong>Ambiguous Commit Retries (<code>40003</code>)</strong></td><td><code>0</code></td></tr>
+      <tr><td><strong>Connection Failover Retries</strong></td><td><code>0</code></td></tr>
+    </table>
+
+    <h3>5.3 Multi-Node Utilization (Transfers by Serving CockroachDB Node)</h3>
+    <table>
+      <tr><th>CockroachDB Node</th><th>Transfers Served</th><th>Share of Traffic</th></tr>
+      <tr><td>Node 1 (<code>roach1</code>)</td><td>79</td><td>32.9%</td></tr><tr><td>Node 2 (<code>roach2</code>)</td><td>79</td><td>32.9%</td></tr><tr><td>Node 3 (<code>roach3</code>)</td><td>82</td><td>34.2%</td></tr>
+    </table>
+    
+        <h3>5.4 HAProxy Backend Session &amp; Traffic Distribution</h3>
+        <table>
+          <tr><th>HAProxy Server</th><th>Status</th><th>Total SQL Sessions</th><th>Bytes In</th><th>Bytes Out</th></tr>
+          <tr><td><code>roach1</code></td><td>UP</td><td>15</td><td>165,218</td><td>194,646</td></tr><tr><td><code>roach2</code></td><td>UP</td><td>15</td><td>138,659</td><td>170,277</td></tr><tr><td><code>roach3</code></td><td>UP</td><td>16</td><td>167,340</td><td>192,391</td></tr>
+        </table>
+        
+    
+
+  <h2>6. Stress Test: Live Node Failure (<code>roach2</code> Down)</h2>
+  
+    <h3>6.1 Failover Phase Breakdown (Target Node: <code>roach2</code>)</h3>
+    <table>
+      <tr><th>Chaos Phase</th><th>Succeeded</th><th>Client Retries</th><th>Failed</th></tr>
+      <tr><td><strong>Before Failure</strong></td><td>308</td><td>0</td><td>0</td></tr>
+      <tr><td><strong>During <code>roach2</code> Down</strong></td><td>1306</td><td>0</td><td>0</td></tr>
+      <tr><td><strong>After Recovery</strong></td><td>456</td><td>0</td><td>0</td></tr>
+    </table>
+
+    <h3>6.2 Continuity, Conservation &amp; Server Failover Metrics</h3>
+    <table>
+      <tr><th>Metric</th><th>Observed Value</th></tr>
+      <tr><td><strong>Operated Continuously While Node Down</strong></td><td><code>True</code> (0 unrecovered failures)</td></tr>
+      <tr><td><strong>Balance Conservation</strong></td><td>Expected <code>125000.00</code>, Actual <code>125000.00</code> (Conserved: <code>True</code>)</td></tr>
+      <tr><td><strong>Total Transactions During Chaos Run</strong></td><td><code>2390</code></td></tr>
+      <tr><td><strong>Serialization Retries (<code>40001</code>)</strong></td><td><code>37</code></td></tr>
+      <tr><td><strong>Connection Failover Retries</strong></td><td><code>4</code></td></tr>
+      <tr><td><strong>Exhausted Failures</strong></td><td><code>0</code></td></tr>
+    </table>
+    
+
+  <h2>7. Verification &amp; Offline Unit Test Suite</h2>
+  <p>All transaction retry (<code>40001</code>, <code>40003</code>, connection loss), idempotency replay, mismatch conflict (<code>409</code>), deterministic lock ordering, and endpoint paths are verified offline in <code>tests/test_api_unit.py</code> (<code>pytest -v tests/test_api_unit.py</code>).</p>
+
+  <h2>8. Observations &amp; Conclusion</h2>
+  <ul>
+    <li><strong>Strong Consistency Under Contention:</strong> CockroachDB <code>SERIALIZABLE</code> isolation, <code>ORDER BY id FOR UPDATE</code> locking, and <code>40001</code> retries preserved 100% balance conservation across hot-account contention.</li>
+    <li><strong>High Availability:</strong> Stopping <code>roach2</code> mid-workload produced zero unrecoverable failures; Raft kept 2/3 quorum while HAProxy and <code>psycopg_pool</code> rerouted connections cleanly.</li>
+    <li><strong>Even Cluster Utilization:</strong> Both serving-node transfer counts and HAProxy session/byte counters confirm balanced utilization across <code>roach1</code>, <code>roach2</code>, and <code>roach3</code>.</li>
+  </ul>
+</body>
+</html>
