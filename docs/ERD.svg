@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 440" width="920" height="440" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <rect width="920" height="440" fill="#f8fafc" rx="10"/>
+  <text x="460" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">
+    Entity-Relationship Diagram — Distributed Banking Transfer System (CockroachDB v23.1)
+  </text>
+
+  <!-- ACCOUNTS TABLE -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="65" width="330" height="235" rx="8" fill="#ffffff" stroke="#1e40af" stroke-width="2"/>
+    <rect x="40" y="65" width="330" height="40" rx="8" fill="#1e40af"/>
+    <rect x="40" y="95" width="330" height="10" fill="#1e40af"/>
+    <text x="205" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">accounts</text>
+  </g>
+
+  <text x="56" y="130" font-size="12" font-weight="700" fill="#b45309">PK</text>
+  <text x="90" y="130" font-size="13" font-weight="600" fill="#0f172a">id</text>
+  <text x="235" y="130" font-size="12" fill="#475569">UUID (gen_random_uuid)</text>
+
+  <line x1="50" y1="142" x2="360" y2="142" stroke="#e2e8f0"/>
+  <text x="56" y="162" font-size="12" font-weight="700" fill="#0369a1">UQ</text>
+  <text x="90" y="162" font-size="13" fill="#0f172a">idempotency_key</text>
+  <text x="235" y="162" font-size="12" fill="#475569">STRING (nullable)</text>
+
+  <line x1="50" y1="174" x2="360" y2="174" stroke="#e2e8f0"/>
+  <text x="90" y="194" font-size="13" fill="#0f172a">owner_name</text>
+  <text x="235" y="194" font-size="12" fill="#475569">STRING NOT NULL</text>
+
+  <line x1="50" y1="206" x2="360" y2="206" stroke="#e2e8f0"/>
+  <text x="56" y="226" font-size="11" font-weight="700" fill="#15803d">CHK</text>
+  <text x="90" y="226" font-size="13" fill="#0f172a">balance</text>
+  <text x="235" y="226" font-size="12" fill="#475569">DECIMAL(18,2) &gt;= 0</text>
+
+  <line x1="50" y1="238" x2="360" y2="238" stroke="#e2e8f0"/>
+  <text x="90" y="258" font-size="13" fill="#0f172a">created_at</text>
+  <text x="235" y="258" font-size="12" fill="#475569">TIMESTAMPTZ</text>
+
+  <text x="56" y="286" font-size="11" fill="#64748b">Distributed PK avoids write hotspots across Raft ranges</text>
+
+  <!-- TRANSFERS TABLE -->
+  <g filter="url(#shadow)">
+    <rect x="510" y="65" width="370" height="315" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+    <rect x="510" y="65" width="370" height="40" rx="8" fill="#0f766e"/>
+    <rect x="510" y="95" width="370" height="10" fill="#0f766e"/>
+    <text x="695" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">transfers</text>
+  </g>
+
+  <text x="526" y="130" font-size="12" font-weight="700" fill="#b45309">PK</text>
+  <text x="562" y="130" font-size="13" font-weight="600" fill="#0f172a">id</text>
+  <text x="720" y="130" font-size="12" fill="#475569">UUID (gen_random_uuid)</text>
+
+  <line x1="520" y1="142" x2="870" y2="142" stroke="#e2e8f0"/>
+  <text x="526" y="162" font-size="12" font-weight="700" fill="#0369a1">UQ</text>
+  <text x="562" y="162" font-size="13" font-weight="600" fill="#0f172a">idempotency_key</text>
+  <text x="720" y="162" font-size="12" fill="#475569">STRING NOT NULL</text>
+
+  <line x1="520" y1="174" x2="870" y2="174" stroke="#e2e8f0"/>
+  <text x="526" y="194" font-size="12" font-weight="700" fill="#7c3aed">FK</text>
+  <text x="562" y="194" font-size="13" fill="#0f172a">from_account_id</text>
+  <text x="720" y="194" font-size="12" fill="#475569">UUID (IDX)</text>
+
+  <line x1="520" y1="206" x2="870" y2="206" stroke="#e2e8f0"/>
+  <text x="526" y="226" font-size="12" font-weight="700" fill="#7c3aed">FK</text>
+  <text x="562" y="226" font-size="13" fill="#0f172a">to_account_id</text>
+  <text x="720" y="226" font-size="12" fill="#475569">UUID (IDX)</text>
+
+  <line x1="520" y1="238" x2="870" y2="238" stroke="#e2e8f0"/>
+  <text x="526" y="258" font-size="11" font-weight="700" fill="#15803d">CHK</text>
+  <text x="562" y="258" font-size="13" fill="#0f172a">amount</text>
+  <text x="720" y="258" font-size="12" fill="#475569">DECIMAL(18,2) &gt; 0</text>
+
+  <line x1="520" y1="270" x2="870" y2="270" stroke="#e2e8f0"/>
+  <text x="562" y="290" font-size="13" fill="#0f172a">status</text>
+  <text x="720" y="290" font-size="12" fill="#475569">STRING ('completed')</text>
+
+  <line x1="520" y1="302" x2="870" y2="302" stroke="#e2e8f0"/>
+  <text x="526" y="322" font-size="11" font-weight="700" fill="#0f766e">HSH</text>
+  <text x="562" y="322" font-size="13" fill="#0f172a">created_at</text>
+  <text x="720" y="322" font-size="12" fill="#475569">TIMESTAMPTZ (6 buckets)</text>
+
+  <line x1="520" y1="336" x2="870" y2="336" stroke="#e2e8f0"/>
+  <text x="526" y="356" font-size="11" fill="#64748b">CHECK (from_account_id &lt;&gt; to_account_id)</text>
+  <text x="526" y="372" font-size="11" fill="#64748b">Hash-sharded created_at index eliminates timestamp hotspot</text>
+
+  <!-- RELATIONSHIP CONNECTORS (1-to-Many) -->
+  <!-- from_account_id -->
+  <path d="M 370 126 L 440 126 L 440 190 L 510 190" fill="none" stroke="#1e40af" stroke-width="2"/>
+  <line x1="380" y1="118" x2="380" y2="134" stroke="#1e40af" stroke-width="2"/>
+  <line x1="510" y1="190" x2="496" y2="182" stroke="#1e40af" stroke-width="2"/>
+  <line x1="510" y1="190" x2="496" y2="198" stroke="#1e40af" stroke-width="2"/>
+  <rect x="394" y="148" width="92" height="20" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="440" y="162" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">sends (1:N)</text>
+
+  <!-- to_account_id -->
+  <path d="M 370 134 L 420 134 L 420 222 L 510 222" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="5,3"/>
+  <line x1="510" y1="222" x2="496" y2="214" stroke="#0f766e" stroke-width="2"/>
+  <line x1="510" y1="222" x2="496" y2="230" stroke="#0f766e" stroke-width="2"/>
+  <rect x="394" y="232" width="96" height="20" rx="4" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="442" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#0f766e">receives (1:N)</text>
+
+  <!-- Footer legend -->
+  <text x="40" y="418" font-size="11" fill="#475569">
+    Legend: PK = Primary Key | FK = Foreign Key | UQ = Unique Constraint | CHK = Check Constraint | HSH = Hash-Sharded Index (CockroachDB v23.1)
+  </text>
+</svg>
